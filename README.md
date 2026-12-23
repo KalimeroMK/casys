@@ -55,15 +55,47 @@ Route::post('paymentFailURL', [CasysController::class, 'fail'])->name('paymentFa
 
 ### Posting a payment
 
-The `validateAndPay` route validates the buyer details and renders the payment form:
+The `validateAndPay` route validates the buyer details and renders a form that redirects the
+whole page to cPay:
 
 ```
 POST /payment
-name=Ana&last_name=Petrova&country=MK&email=ana@example.com&amount=100
+name=Ana&last_name=Petrova&country=807&email=ana@example.com&amount=100&payment_reference=ORD42&description=Two books
 ```
 
+- `payment_reference` is sent as `Details2`. cPay requires it to be unique for each payment, at most
+  10 characters of `0-9 a-z A-Z`. A random one is generated when it is omitted, but then you cannot
+  match the cPay response to an order, so pass your own.
+- `description` is sent as `Details1` (max 32 characters).
+- `country` must be the ISO 3166-1 numeric code (`807` for Macedonia). Any other value is not sent.
+
 To build the payload from your own controller instead, call
-`CasysController::getCasys(stdClass $client, float $amount)` directly.
+`CasysController::getCasys(stdClass $client, float $amount, ?string $paymentReference, ?string $description)`.
+
+The cPay card entry form must not be opened in an iframe or popup. If you published the views
+before v5.0, re-publish `index.blade.php`: the old copy posts into an iframe and uses a fixed URL.
+
+### Handling the cPay response
+
+cPay calls `PaymentOKURL` / `PaymentFailURL` twice: once through the buyer's browser and once
+directly from its server (PUSH notification). Both must be reachable without a session or CSRF
+token, and the PUSH call must get HTTP 200.
+
+The controller verifies `ReturnCheckSum` and fires an event you listen to in order to mark the order:
+
+```php
+use Kalimero\Casys\Events\PaymentSucceeded;
+use Kalimero\Casys\Events\PaymentFailed;
+
+Event::listen(PaymentSucceeded::class, function (PaymentSucceeded $event) {
+    // $event->payload['Details2'], ['AmountToPay'], ['cPayPaymentRef']
+});
+```
+
+`PaymentSucceeded` is fired only when the checksum is valid and cPay signed `Details2`,
+`AmountToPay` and `cPayPaymentRef`. An unsigned request to `PaymentOKURL` gets HTTP 400 and fires
+`PaymentFailed` with `verified = false`. The same notification can arrive more than once, so make
+the listener idempotent, and compare `AmountToPay` with the amount of your order.
 
 ### Recurring Payment Routes
 ```php
@@ -92,8 +124,14 @@ MERCHANT_NAME=your_merchant_name
 AMOUNT_CURRENCY=MKD
 PAYMENT_OK_URL=your_success_url
 PAYMENT_FAIL_URL=your_fail_url
-CASYS_TOKEN=your_token
+CASYS_TOKEN=your_checksum_authentication_key
+# optional, defaults to the Macedonian card entry form
+CASYS_PAYMENT_URL=https://www.cpay.com.mk/client/Page/default.aspx?xml_id=/en-US/.loginToPay/.simple/
 ```
+
+The CheckSum follows Appendix A of the cPay Merchant Integration Specification v2.9. While integrating,
+set `CASYS_TOKEN=TEST_PASS` and `CASYS_PAYMENT_URL=https://vpos.cpay.com.mk/mk-MK/TestChecksum` to have
+cPay check the checksum of your request.
 
 ### Standard Payments
 For standard payments, simply pass the amount and client data to the appropriate method in the `CasysController`. The views provided by the package will handle the UI. If you wish to customize the views, edit the published views in `resources/views/vendor/casys`.
@@ -135,7 +173,7 @@ Call the `/recurring-payment` endpoint with the following payload:
 You can use the `RecurringPayment` service class in your application:
 
 ```php
-use KalimeroMK\Casys\Services\RecurringPayment;
+use Kalimero\Casys\Service\RecurringPayment;
 
 $recurringPayment = new RecurringPayment();
 
