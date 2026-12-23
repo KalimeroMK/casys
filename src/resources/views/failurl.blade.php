@@ -18,9 +18,4 @@
             </div>
         </div>
     </section>
-    <script>
-        setTimeout(function () {
-            parent.document.location.href = 'add redirect url '; // the redirect goes here
-        }, 3000); // 5 seconds
-    </script>
 @endsection

@@ -7,7 +7,11 @@ namespace Kalimero\Casys\Http\Controllers;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Contracts\View\Factory;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Routing\Controller;
+use Kalimero\Casys\Events\PaymentFailed;
+use Kalimero\Casys\Events\PaymentSucceeded;
 use Kalimero\Casys\Http\Requests\HandlePaymentRequest;
 use Kalimero\Casys\Service\Casys;
 use stdClass;
@@ -37,7 +41,7 @@ class CasysController extends Controller
      */
     public function pay(HandlePaymentRequest $request): View|Factory|Application
     {
-        /** @var array{name: string, last_name: string, country: string, email: string, amount: numeric-string|int|float} $validated */
+        /** @var array{name: string, last_name: string, country: string, email: string, amount: numeric-string|int|float, payment_reference?: string|null, description?: string|null} $validated */
         $validated = $request->validated();
 
         $client = new stdClass();
@@ -46,7 +50,12 @@ class CasysController extends Controller
         $client->country = (string) $validated['country'];
         $client->email = (string) $validated['email'];
 
-        return $this->getCasys($client, (float) $validated['amount']);
+        return $this->getCasys(
+            $client,
+            (float) $validated['amount'],
+            $validated['payment_reference'] ?? null,
+            $validated['description'] ?? null,
+        );
     }
 
     /**
@@ -56,10 +65,16 @@ class CasysController extends Controller
      *
      * @param stdClass $client An object containing client data (name, last_name, country, email).
      * @param float $amount The amount to be paid.
+     * @param string|null $paymentReference Unique payment reference at the e-shop (Details2).
+     * @param string|null $description Description of the payment (Details1).
      */
-    public function getCasys(stdClass $client, float $amount): View|Factory|Application
-    {
-        $casysData = $this->casys->getCasysData($client, $amount);
+    public function getCasys(
+        stdClass $client,
+        float $amount,
+        ?string $paymentReference = null,
+        ?string $description = null,
+    ): View|Factory|Application {
+        $casysData = $this->casys->getCasysData($client, $amount, $paymentReference, $description);
         /** @var view-string $viewName */
         $viewName = 'casys::index';
 
@@ -67,24 +82,34 @@ class CasysController extends Controller
     }
 
     /**
-     * Handle successful payment.
+     * PaymentOKURL: reached by the buyer's browser and by cPay's PUSH notification.
+     *
+     * The payment counts as successful only when cPay signed it; an unsigned request gets HTTP 400.
      */
-    public function success(): View|Factory|Application
+    public function success(Request $request): Response
     {
-        /** @var view-string $viewName */
-        $viewName = 'casys::okurl';
+        $payload = $request->all();
 
-        return view($viewName)->with('success', 'Your transaction was successful');
+        if (!$this->casys->isPaid($payload)) {
+            event(new PaymentFailed($payload, false));
+
+            return response()->view('casys::failurl', ['error' => 'Your transaction could not be verified'], 400);
+        }
+
+        event(new PaymentSucceeded($payload, true));
+
+        return response()->view('casys::okurl', ['success' => 'Your transaction was successful']);
     }
 
     /**
-     * Handle failed payment.
+     * PaymentFailURL: reached by the buyer's browser and by cPay's PUSH notification.
      */
-    public function fail(): View|Factory|Application
+    public function fail(Request $request): Response
     {
-        /** @var view-string $viewName */
-        $viewName = 'casys::failurl';
+        $payload = $request->all();
 
-        return view($viewName)->with('error', 'Your transaction failed');
+        event(new PaymentFailed($payload, $this->casys->verifyReturn($payload)));
+
+        return response()->view('casys::failurl', ['error' => 'Your transaction failed']);
     }
 }

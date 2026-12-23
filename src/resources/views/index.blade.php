@@ -7,13 +7,12 @@
                 <div class="col-md-5">
                     <div class="card">
                         <div class="card-header">Payment system</div>
-                        <div class="card-body p-0">
+                        <div class="card-body">
                             <form
-                                    action="https://www.cpay.com.mk/client/Page/default.aspx?xml_id=/.loginToPay/.simple/"
+                                    action="{{ $casys['url'] ?? 'https://www.cpay.com.mk/client/Page/default.aspx?xml_id=/mk-MK/.loginToPay/.simple/' }}"
                                     method="POST"
                                     id="cPayForm"
                                     name="cPayForm"
-                                    target="cPayFrame"
                             >
                                 @foreach ($casys['required'] as $key => $value)
                                     <input id="{{ $key }}" name="{{ $key }}" value="{{ $value }}" type="hidden"/>
@@ -24,16 +23,11 @@
                                 @foreach ($casys['user'] as $key => $value)
                                     <input id="{{ $key }}" name="{{ $key }}" value="{{ $value }}" type="hidden"/>
                                 @endforeach
-                                <input type="submit" class="d-none" value="Pay"/>
+                                <p class="text-center my-4">Redirecting to cPay...</p>
+                                <noscript>
+                                    <div class="text-center mb-4"><input type="submit" value="Pay"/></div>
+                                </noscript>
                             </form>
-                            <div class="embed-responsive w-100" style="min-height: 545px">
-                                <iframe
-                                        class="embed-responsive-item"
-                                        src="{{ route('loader') }}"
-                                        name="cPayFrame"
-                                        id="cPayFrame">
-                                </iframe>
-                            </div>
                         </div>
                     </div>
                 </div>
@@ -44,7 +38,8 @@
 @push('scripts')
     <script>
         window.addEventListener('DOMContentLoaded', () => {
-            setTimeout(() => document.getElementById('cPayForm').submit(), 5000);
+            // The cPay card entry form must not be loaded in an iframe or popup, so the whole page is redirected.
+            document.getElementById('cPayForm').submit();
         })
     </script>
 @endpush

@@ -16,10 +16,5 @@
                 </div>
             </div>
         </div>
-        <script>
-            setTimeout(function () {
-                parent.document.location.href = 'add url for redirect /'; // the redirect goes here
-            }, 10000); // 10 seconds
-        </script>
     </section>
 @endsection
