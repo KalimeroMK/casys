@@ -9,7 +9,7 @@
                         <div class="card-header">Payment system</div>
                         <div class="card-body">
                             <form
-                                    action="{{ $casys['url'] ?? 'https://www.cpay.com.mk/client/Page/default.aspx?xml_id=/mk-MK/.loginToPay/.simple/' }}"
+                                    action="{{ $casys['url'] }}"
                                     method="POST"
                                     id="cPayForm"
                                     name="cPayForm"
@@ -21,6 +21,9 @@
                                        type="hidden"/>
                                 <input id="CheckSum" name="CheckSum" value="{{ $casys['checkSum'] }}" type="hidden"/>
                                 @foreach ($casys['user'] as $key => $value)
+                                    <input id="{{ $key }}" name="{{ $key }}" value="{{ $value }}" type="hidden"/>
+                                @endforeach
+                                @foreach ($casys['extra'] ?? [] as $key => $value)
                                     <input id="{{ $key }}" name="{{ $key }}" value="{{ $value }}" type="hidden"/>
                                 @endforeach
                                 <p class="text-center my-4">Redirecting to cPay...</p>
@@ -38,7 +41,6 @@
 @push('scripts')
     <script>
         window.addEventListener('DOMContentLoaded', () => {
-            // The cPay card entry form must not be loaded in an iframe or popup, so the whole page is redirected.
             document.getElementById('cPayForm').submit();
         })
     </script>

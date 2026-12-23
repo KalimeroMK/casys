@@ -16,11 +16,11 @@ class HandleRecurringPaymentRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'merchant_id' => 'required|string',
+            'merchant_id' => 'nullable|string',
             'rp_ref' => 'required|string',
             'rp_ref_id' => 'required|string',
-            'amount' => 'required|numeric',
-            'password' => 'required|string',
+            'amount' => 'required|numeric|min:0',
+            'password' => 'nullable|string',
         ];
     }
 

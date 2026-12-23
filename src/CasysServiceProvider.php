@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Kalimero\Casys;
 
 use Illuminate\Support\ServiceProvider;
+use Kalimero\Casys\Interfaces\PaymentCompletionInterface;
 use Kalimero\Casys\Interfaces\RecurringPaymentInterface;
+use Kalimero\Casys\Service\PaymentCompletion;
 use Kalimero\Casys\Service\RecurringPayment;
-use SoapClient;
-use InvalidArgumentException;
 
 class CasysServiceProvider extends ServiceProvider
 {
@@ -22,6 +22,7 @@ class CasysServiceProvider extends ServiceProvider
 
         $this->publishes([
             __DIR__ . '/resources/views' => resource_path('views/vendor/casys'),
+            __DIR__ . '/config/casys.php' => config_path('casys.php'),
         ]);
     }
 
@@ -32,18 +33,8 @@ class CasysServiceProvider extends ServiceProvider
     {
         $this->registerConfig();
 
-        $this->app->singleton(RecurringPaymentInterface::class, function (): RecurringPayment {
-            $wsdl = config('casys.RecurrentPaymentWsdl');
-
-            // Ensure the WSDL is valid
-            if (!is_string($wsdl) || ($wsdl === '' || $wsdl === '0')) {
-                throw new InvalidArgumentException('The WSDL URL for the Recurrent Payment service must be a valid non-empty string.');
-            }
-
-            $soapClient = new SoapClient($wsdl);
-
-            return new RecurringPayment($soapClient);
-        });
+        $this->app->singleton(RecurringPaymentInterface::class, RecurringPayment::class);
+        $this->app->singleton(PaymentCompletionInterface::class, PaymentCompletion::class);
     }
 
     /**

@@ -4,20 +4,28 @@ declare(strict_types=1);
 
 namespace Kalimero\Casys\Service;
 
+use InvalidArgumentException;
+
 /**
- * cPay CheckSum, as described in Appendix A of the "cPay Merchant Integration Specification" v2.9.
+ * cPay CheckSum, as described in Appendix A of the "cPay Merchant Integration Specification".
  *
  * Header:       NN + "Name1,Name2,...,NameN," + LLL1 LLL2 ... LLLn
- * Input string: header + value1 ... valueN + checksum authentication key
- * CheckSum:     MD5 of the UTF-8 input string, 32 hex characters
+ * Input string: header + value1 ... valueN
+ *
+ * v3.5: CheckSum = HMAC-SHA256 of the input string, keyed with the checksum authentication key (64 hex characters).
+ * v2.9: CheckSum = MD5 of the input string followed by the checksum authentication key (32 hex characters).
  */
 final class Checksum
 {
+    public const SHA256 = 'sha256';
+
+    public const MD5 = 'md5';
+
     /**
      * @param array<string, string> $params Signed parameters in order. Empty values must already be removed.
      * @return array{header: string, checksum: string}
      */
-    public static function make(array $params, string $key): array
+    public static function make(array $params, string $key, string $algorithm = self::SHA256): array
     {
         $lengths = '';
         foreach ($params as $value) {
@@ -28,8 +36,20 @@ final class Checksum
 
         return [
             'header' => $header,
-            'checksum' => strtoupper(md5($header . implode('', $params) . $key)),
+            'checksum' => self::hash($header . implode('', $params), $key, $algorithm),
         ];
+    }
+
+    /**
+     * Hash an input string the way cPay does, for the redirect and for its web services.
+     */
+    public static function hash(string $input, string $key, string $algorithm = self::SHA256): string
+    {
+        return match ($algorithm) {
+            self::SHA256 => hash_hmac('sha256', $input, $key),
+            self::MD5 => strtoupper(md5($input . $key)),
+            default => throw new InvalidArgumentException('Unsupported cPay checksum algorithm [' . $algorithm . '].'),
+        };
     }
 
     /**
@@ -39,7 +59,7 @@ final class Checksum
      *
      * @param array<array-key, mixed> $callback
      */
-    public static function verifyReturn(array $callback, string $key): bool
+    public static function verifyReturn(array $callback, string $key, string $algorithm = self::SHA256): bool
     {
         $header = $callback['ReturnCheckSumHeader'] ?? null;
         $checksum = $callback['ReturnCheckSum'] ?? null;
@@ -54,10 +74,10 @@ final class Checksum
             $params[$name] = is_scalar($value) ? (string) $value : '';
         }
 
-        $expected = self::make($params, $key);
+        $expected = self::make($params, $key, $algorithm);
 
         return hash_equals($expected['header'], $header)
-            && hash_equals($expected['checksum'], strtoupper($checksum));
+            && hash_equals(strtolower($expected['checksum']), strtolower($checksum));
     }
 
     /**

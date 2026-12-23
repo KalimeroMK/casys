@@ -30,7 +30,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
-          extensions: json, soap
+          extensions: json, mbstring, simplexml
           coverage: none
 
       # Laravel 10 and 11 are past their security-support window, so every release carries
@@ -63,7 +63,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
-          extensions: json, soap
+          extensions: json, mbstring, simplexml
           coverage: none
 
       - name: Install dependencies

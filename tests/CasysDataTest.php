@@ -49,8 +49,8 @@ final class CasysDataTest extends TestCase
     {
         $data = (new Casys())->getCasysData($this->client(), 100.0);
 
-        $this->assertMatchesRegularExpression('/^[0-9A-F]{32}$/', $data['checkSum']);
-        $this->assertStringNotContainsString(strtoupper(md5('super-secret-merchant-password')), $data['checkSum']);
+        $this->assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $data['checkSum']);
+        $this->assertStringNotContainsString(md5('super-secret-merchant-password'), $data['checkSum']);
     }
 
     public function testTheCheckSumHeaderListsTheCountNamesAndLengths(): void
@@ -86,6 +86,81 @@ final class CasysDataTest extends TestCase
         $data = (new Casys())->getCasysData($client, 100.0);
 
         $this->assertSame('OBrien', $data['user']['LastName']);
+    }
+
+    public function testVersion3PostsToVposWithIsSimpleOutsideTheChecksum(): void
+    {
+        $data = (new Casys())->getCasysData($this->client(), 100.0);
+
+        $this->assertSame('https://vpos.cpay.com.mk/mk-MK', $data['url']);
+        $this->assertSame(['isSimple' => 'true'], $data['extra']);
+        $this->assertStringNotContainsString('isSimple', $data['checkSumHeader']);
+    }
+
+    public function testVersion2UsesMd5AndTheOldCardEntryForm(): void
+    {
+        config(['casys.ApiVersion' => '2', 'casys.Language' => 'en-US']);
+
+        $data = (new Casys())->getCasysData($this->client(), 100.0);
+
+        $this->assertMatchesRegularExpression('/^[0-9A-F]{32}$/', $data['checkSum']);
+        $this->assertSame([], $data['extra']);
+        $this->assertSame(
+            'https://www.cpay.com.mk/client/Page/default.aspx?xml_id=/en-US/.loginToPay/.simple/',
+            $data['url'],
+        );
+    }
+
+    public function testAnExplicitPaymentUrlWins(): void
+    {
+        config(['casys.PaymentUrl' => 'https://vpos.cpay.com.mk/mk-MK/TestChecksum']);
+
+        $data = (new Casys())->getCasysData($this->client(), 100.0);
+
+        $this->assertSame('https://vpos.cpay.com.mk/mk-MK/TestChecksum', $data['url']);
+    }
+
+    public function testOptionalParametersAreSentAndSigned(): void
+    {
+        $client = $this->client();
+        $client->city = 'Skopje';
+
+        $data = (new Casys())->getCasysData($client, 100.0, 'ORD42', null, [
+            'Installment' => '08',
+            'RPRef' => 'R,1M,12,10000,00000000',
+            'CRef' => '-2',
+            'isPreauthorization' => true,
+        ]);
+
+        $this->assertSame('08', $data['user']['Installment']);
+        $this->assertSame('R,1M,12,10000,00000000', $data['user']['RPRef']);
+        $this->assertSame('-2', $data['user']['CRef']);
+        $this->assertSame('true', $data['user']['isPreauthorization']);
+        $this->assertSame('Skopje', $data['user']['City']);
+        foreach (['Installment', 'RPRef', 'CRef', 'isPreauthorization', 'City'] as $name) {
+            $this->assertStringContainsString(',' . $name . ',', $data['checkSumHeader']);
+        }
+    }
+
+    public function testAnInvalidInstallmentIsRejected(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        (new Casys())->getCasysData($this->client(), 100.0, null, null, ['Installment' => '1']);
+    }
+
+    public function testAnUnknownOptionIsRejected(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        (new Casys())->getCasysData($this->client(), 100.0, null, null, ['Instalment' => '08']);
+    }
+
+    public function testAZeroAmountIsAllowedForACardVerification(): void
+    {
+        $data = (new Casys())->getCasysData($this->client(), 0.0, null, null, ['TransactionType' => '006', 'CRef' => '-1']);
+
+        $this->assertSame('0', $data['required']['AmountToPay']);
     }
 
     private function client(): stdClass
