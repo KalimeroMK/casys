@@ -41,7 +41,7 @@ class CasysController extends Controller
      */
     public function pay(HandlePaymentRequest $request): View|Factory|Application
     {
-        /** @var array{name: string, last_name: string, country: string, email: string, amount: numeric-string|int|float, payment_reference?: string|null, description?: string|null} $validated */
+        /** @var array{name: string, last_name: string, country: string, email: string, amount: numeric-string|int|float, payment_reference?: string|null, description?: string|null, address?: string|null, city?: string|null, zip?: string|null, telephone?: string|null} $validated */
         $validated = $request->validated();
 
         $client = new stdClass();
@@ -49,6 +49,9 @@ class CasysController extends Controller
         $client->last_name = (string) $validated['last_name'];
         $client->country = (string) $validated['country'];
         $client->email = (string) $validated['email'];
+        foreach (['address', 'city', 'zip', 'telephone'] as $field) {
+            $client->{$field} = (string) ($validated[$field] ?? '');
+        }
 
         return $this->getCasys(
             $client,
@@ -67,14 +70,17 @@ class CasysController extends Controller
      * @param float $amount The amount to be paid.
      * @param string|null $paymentReference Unique payment reference at the e-shop (Details2).
      * @param string|null $description Description of the payment (Details1).
+     * @param array<string, scalar|null> $options Optional cPay parameters: Fee, CRef, TransactionType,
+     *                                            Installment, RPRef, isPreauthorization.
      */
     public function getCasys(
         stdClass $client,
         float $amount,
         ?string $paymentReference = null,
         ?string $description = null,
+        array $options = [],
     ): View|Factory|Application {
-        $casysData = $this->casys->getCasysData($client, $amount, $paymentReference, $description);
+        $casysData = $this->casys->getCasysData($client, $amount, $paymentReference, $description, $options);
         /** @var view-string $viewName */
         $viewName = 'casys::index';
 

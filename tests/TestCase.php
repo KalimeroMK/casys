@@ -22,6 +22,9 @@ abstract class TestCase extends Orchestra
         $app['config']->set('casys.PaymentOKURL', 'https://shop.test/ok');
         $app['config']->set('casys.PaymentFailURL', 'https://shop.test/fail');
         $app['config']->set('casys.Password', 'super-secret-merchant-password');
+        $app['config']->set('casys.ApiVersion', '3');
+        $app['config']->set('casys.Language', 'mk-MK');
+        $app['config']->set('casys.PaymentUrl', null);
 
         $app['config']->set('view.paths', array_merge(
             $app['config']->get('view.paths', []),

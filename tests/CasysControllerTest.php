@@ -62,7 +62,8 @@ final class CasysControllerTest extends TestCase
         $response->assertOk();
         $response->assertDontSee('<iframe', false);
         $response->assertDontSee('target="cPayFrame"', false);
-        $response->assertSee('xml_id=/mk-MK/.loginToPay/.simple/', false);
+        $response->assertSee('action="https://vpos.cpay.com.mk/mk-MK"', false);
+        $response->assertSee('name="isSimple" value="true"', false);
         $response->assertSee('name="Details2" value="ORD42"', false);
     }
 

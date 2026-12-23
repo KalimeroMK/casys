@@ -61,7 +61,17 @@ final class RecurringPaymentTest extends TestCase
 
         $response = $this->post(route('recurring.payment'), ['merchant_id' => 'MERCHANT-1']);
 
-        $response->assertSessionHasErrors(['rp_ref', 'rp_ref_id', 'amount', 'password']);
+        $response->assertSessionHasErrors(['rp_ref', 'rp_ref_id', 'amount']);
+    }
+
+    public function testMerchantAndPasswordDefaultToTheConfiguration(): void
+    {
+        $spy = $this->bindSpy();
+
+        $this->post(route('recurring.payment'), ['rp_ref' => 'REF-1', 'rp_ref_id' => 'REFID-1', 'amount' => '100']);
+
+        $this->assertSame('MERCHANT-1', $spy->received['merchantID']);
+        $this->assertSame('super-secret-merchant-password', $spy->received['password']);
     }
 
     /**
